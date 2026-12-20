@@ -118,10 +118,11 @@ async def cb_toggle(callback: types.CallbackQuery):
 @dp.callback_query(F.data == "menu_discount")
 async def cb_discount_menu(callback: types.CallbackQuery):
     kb = InlineKeyboardBuilder()
-    for d in:
+    discounts = [10, 15, 20, 25, 30]
+    for d in discounts:
         kb.button(text=f"от {d}%", callback_data=f"set_disc_{d}")
     kb.button(text="⬅️ Назад", callback_data="back_main")
-    kb.adjust(3, 3, 1)
+    kb.adjust(3, 2, 1)
     await callback.message.edit_text(
         "📉 <b>Выбери минимальную скидку от флора модели:</b>",
         reply_markup=kb.as_markup(),
@@ -143,10 +144,11 @@ async def cb_set_discount(callback: types.CallbackQuery):
 @dp.callback_query(F.data == "menu_price")
 async def cb_price_menu(callback: types.CallbackQuery):
     kb = InlineKeyboardBuilder()
-    for p in:
+    prices = [25, 50, 100, 250, 500]
+    for p in prices:
         kb.button(text=f"до {p} TON", callback_data=f"set_price_{p}")
     kb.button(text="⬅️ Назад", callback_data="back_main")
-    kb.adjust(3, 3, 1)
+    kb.adjust(3, 2, 1)
     await callback.message.edit_text(
         "💰 <b>Выбери максимальный бюджет на 1 лот (в TON):</b>",
         reply_markup=kb.as_markup(),
@@ -247,3 +249,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
