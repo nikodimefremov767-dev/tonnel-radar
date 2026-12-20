@@ -1,22 +1,148 @@
 import os
 import asyncio
-from aiogram import Bot, Dispatcher, types
+from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TOKEN")
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
+user_settings = {}
+
+def get_settings(user_id: int) -> dict:
+    if user_id not in user_settings:
+        user_settings[user_id] = {
+            "active": False,
+            "min_discount": 15,
+            "collection": "Все коллекции",
+            "max_price": 100
+        }
+    return user_settings[user_id]
+
+def build_main_keyboard(user_id: int):
+    cfg = get_settings(user_id)
+    kb = InlineKeyboardBuilder()
+    
+    status_btn = "⏸ Остановить радар" if cfg["active"] else "▶️ Запустить радар"
+    kb.button(text=status_btn, callback_data="toggle_radar")
+    kb.button(text=f"📉 Мин. скидка: {cfg['min_discount']}%", callback_data="menu_discount")
+    kb.button(text=f"🎁 Коллекция: {cfg['collection']}", callback_data="menu_collection")
+    kb.button(text="🧪 Тестовый сигнал лота", callback_data="test_alert")
+    
+    kb.adjust(1, 2, 1)
+    return kb.as_markup()
+
+def format_dashboard(user_id: int) -> str:
+    cfg = get_settings(user_id)
+    state = "🟢 АКТИВЕН (сканирует Tonnel)" if cfg["active"] else "🔴 НА ПАУЗЕ"
+    return (
+        "⚡️ <b>Tonnel Radar — Панель управления</b>\n\n"
+        f"📡 Статус: <b>{state}</b>\n"
+        f"🎁 Отслеживание: <b>{cfg['collection']}</b>\n"
+        f"📉 Мин. выгода от флора: <b>от {cfg['min_discount']}%</b>\n\n"
+        "<i>Выбери действие или настрой фильтры ниже:</i>"
+    )
+
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
     await message.answer(
-        "⚡️ Tonnel Radar запущен на сервере в Нидерландах!\n"
-        "Бот на связи 24/7 и готов к подключению фильтров поиска подарков."
+        format_dashboard(message.from_user.id),
+        reply_markup=build_main_keyboard(message.from_user.id),
+        parse_mode="HTML"
     )
 
+@dp.callback_query(F.data == "toggle_radar")
+async def cb_toggle(callback: types.CallbackQuery):
+    cfg = get_settings(callback.from_user.id)
+    cfg["active"] = not cfg["active"]
+    await callback.message.edit_text(
+        format_dashboard(callback.from_user.id),
+        reply_markup=build_main_keyboard(callback.from_user.id),
+        parse_mode="HTML"
+    )
+    await callback.answer("Статус радара обновлён!")
+
+@dp.callback_query(F.data == "menu_discount")
+async def cb_discount_menu(callback: types.CallbackQuery):
+    kb = InlineKeyboardBuilder()
+    discounts = [10, 15, 20, 25, 30]
+    for d in discounts:
+        kb.button(text=f"от {d}%", callback_data=f"set_disc_{d}")
+    kb.button(text="⬅️ Назад", callback_data="back_main")
+    kb.adjust(3, 2, 1)
+    await callback.message.edit_text(
+        "📉 <b>Выбери минимальную скидку от флора модели:</b>\n"
+        "<i>Бот пришлёт сигнал только если лот дешевле рынка на указанный процент.</i>",
+        reply_markup=kb.as_markup(),
+        parse_mode="HTML"
+    )
+
+@dp.callback_query(F.data.startswith("set_disc_"))
+async def cb_set_discount(callback: types.CallbackQuery):
+    val = int(callback.data.split("_")[-1])
+    cfg = get_settings(callback.from_user.id)
+    cfg["min_discount"] = val
+    await callback.message.edit_text(
+        format_dashboard(callback.from_user.id),
+        reply_markup=build_main_keyboard(callback.from_user.id),
+        parse_mode="HTML"
+    )
+    await callback.answer(f"Установлена скидка от {val}%")
+
+@dp.callback_query(F.data == "menu_collection")
+async def cb_collection_menu(callback: types.CallbackQuery):
+    kb = InlineKeyboardBuilder()
+    collections = ["Все коллекции", "Plush Pepe", "Durov's Cap", "Precious Peach", "Astral Shard"]
+    for c in collections:
+        kb.button(text=c, callback_data=f"set_col_{c}")
+    kb.button(text="⬅️ Назад", callback_data="back_main")
+    kb.adjust(1)
+    await callback.message.edit_text(
+        "🎁 <b>Выбери коллекцию подарков для отслеживания:</b>",
+        reply_markup=kb.as_markup(),
+        parse_mode="HTML"
+    )
+
+@dp.callback_query(F.data.startswith("set_col_"))
+async def cb_set_collection(callback: types.CallbackQuery):
+    col = callback.data.replace("set_col_", "")
+    cfg = get_settings(callback.from_user.id)
+    cfg["collection"] = col
+    await callback.message.edit_text(
+        format_dashboard(callback.from_user.id),
+        reply_markup=build_main_keyboard(callback.from_user.id),
+        parse_mode="HTML"
+    )
+    await callback.answer(f"Выбрано: {col}")
+
+@dp.callback_query(F.data == "back_main")
+async def cb_back(callback: types.CallbackQuery):
+    await callback.message.edit_text(
+        format_dashboard(callback.from_user.id),
+        reply_markup=build_main_keyboard(callback.from_user.id),
+        parse_mode="HTML"
+    )
+
+@dp.callback_query(F.data == "test_alert")
+async def cb_test_alert(callback: types.CallbackQuery):
+    kb = InlineKeyboardBuilder()
+    kb.button(text="🛒 Открыть лот в Tonnel", url="https://t.me")
+    await callback.message.answer(
+        "🚨 <b>НАЙДЕН ВЫГОДНЫЙ ЛОТ! (Тестовый сигнал)</b>\n\n"
+        "🎁 Подарок: <b>Durov's Cap #1482</b>\n"
+        "🎨 Фон: <i>Midnight Blue</i>\n"
+        "💰 Цена лота: <b>42.0 TON</b>\n"
+        "📊 Флор модели: <b>55.0 TON</b>\n"
+        "🔥 Выгода: <b>-23.6% (+13.0 TON грязными)</b>",
+        reply_markup=kb.as_markup(),
+        parse_mode="HTML"
+    )
+    await callback.answer("Тестовый алерт отправлен!")
+
 async def main():
-    print("Бот успешно запущен!")
+    print("Tonnel Radar успешно запущен!")
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
