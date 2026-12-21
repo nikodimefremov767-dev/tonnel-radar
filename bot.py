@@ -180,7 +180,7 @@ def format_alert_message(lot: dict, discount: float, is_test: bool = False) -> s
 def alert_buy_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="💎 Открыть Tonnel Market", url="https://t.me")]
+            [InlineKeyboardButton(text="💎 Открыть Tonnel Market", url="tg://resolve?domain=tonnel_network_bot")]
         ]
     )
 
