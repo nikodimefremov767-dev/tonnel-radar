@@ -180,7 +180,8 @@ def format_alert_message(lot: dict, discount: float, is_test: bool = False) -> s
 def alert_buy_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="💎 Открыть Tonnel Market", url="tg://resolve?domain=mrkt&appname=app")]
+                        [InlineKeyboardButton(text="💎 Открыть MRKT (Витрина)", url="tg://resolve?domain=mrkt")]
+
         ]
     )
 
@@ -230,11 +231,13 @@ async def background_radar_loop(user_id: int):
 async def cmd_start(message: types.Message):
     cfg = get_user_cfg(message.from_user.id)
     await message.answer(
-        "👋 <b>Добро пожаловать в Tonnel Radar v3.0!</b>\n\n"
-        "Я отслеживаю подарки ниже флора на маркетплейсе Tonnel 24/7 и присылаю мгновенные сигналы по твоим фильтрам.",
+        "👋 <b>Добро пожаловать в Tonnel / MRKT Radar v3.0 (Public Beta)!</b>\n\n"
+        "Я отслеживаю подарки ниже флора 24/7 и присылаю сигналы по твоим фильтрам.\n"
+        "⚡ Сейчас идёт <b>открытый бета-тест движка</b> — проверяй скорость сканера, настраивай фильтры и кидай идеи в @Build_Public!",
         parse_mode="HTML",
         reply_markup=main_reply_keyboard(),
     )
+
     await message.answer(
         render_radar_text(cfg),
         parse_mode="HTML",
