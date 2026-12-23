@@ -37,7 +37,7 @@ async def get_gram_usd_rate() -> float:
     if now - gram_rate_cache["updated_at"] < 60:
         return gram_rate_cache["usd"]
 
-        url = "https://api.coingecko.com" + "/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
+    url = "https://api.coingecko.com" + "/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
 
     try:
         timeout = aiohttp.ClientTimeout(total=5)
@@ -227,8 +227,8 @@ async def fetch_mrkt_lots() -> list[dict]:
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "Origin": "https://tgmrkt.io",
-        "Referer": "https://tgmrkt.io",
+        "Origin": "https://cdn.tgmrkt.io",
+        "Referer": "https://cdn.tgmrkt.io",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
     }
     if MRKT_AUTH_TOKEN:
