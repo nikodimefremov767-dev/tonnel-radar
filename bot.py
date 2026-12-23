@@ -276,7 +276,8 @@ async def fetch_mrkt_lots() -> list[dict]:
 
     # Резервный поток, если MRKT вернул 401/403 (нужен MRKT_AUTH_TOKEN)
     sample = random.sample(DEMO_MARKET_POOL, k=2)
-    return [{**item, "id": f"demo_{random.randint(1000, 9999)}"} for item in sample]
+    return [{**item, "id": item["name"]} for item in sample]
+
 
 async def background_radar_loop(user_id: int):
     logger.info(f"Запущен фоновый сканер для пользователя {user_id}")
