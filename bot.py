@@ -19,9 +19,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("MRKTRadar")
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+MRKT_API_URL = "https://api.tgmrkt.io/api/v1/gifts/saling"
 MRKT_AUTH_TOKEN = os.getenv("MRKT_AUTH_TOKEN", "")
-MRKT_API_URL = "https://tgmrkt.io"
-
 if not BOT_TOKEN:
     raise ValueError("Ошибка: не задана переменная окружения BOT_TOKEN!")
 
@@ -38,7 +37,8 @@ async def get_gram_usd_rate() -> float:
     if now - gram_rate_cache["updated_at"] < 60:
         return gram_rate_cache["usd"]
 
-    url = "https://coingecko.com"
+        url = "https://api.coingecko.com" + "/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
+
     try:
         timeout = aiohttp.ClientTimeout(total=5)
         async with aiohttp.ClientSession(timeout=timeout) as session:
