@@ -268,7 +268,7 @@ async def fetch_mrkt_lots() -> list[dict]:
                 else:
                     live_stream_status["ok"] = False
                     live_stream_status["last_error"] = f"HTTP {resp.status}"
-                    logger.warning(f"MRKT API ответил кодом {resp.status}")
+                    logger.debug(f"MRKT API ответил кодом {resp.status}")
     except Exception as e:
         live_stream_status["ok"] = False
         live_stream_status["last_error"] = type(e).__name__
