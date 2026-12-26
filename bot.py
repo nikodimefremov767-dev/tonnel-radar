@@ -19,7 +19,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("MRKTRadar")
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-MRKT_API_URL = "https://tgmrkt.io"
+MRKT_API_URL = "https://api." + "tgmrkt.io/api/v1/gifts/saling"
 if not BOT_TOKEN:
     raise ValueError("Ошибка: не задана переменная окружения BOT_TOKEN!")
 
@@ -40,8 +40,8 @@ async def get_gram_usd_rate() -> float:
     now = time.time()
     if now - gram_rate_cache["updated_at"] < 60:
         return gram_rate_cache["usd"]
+    url = "".join(["https://", "api.", "coingecko", ".com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"])
 
-    url = "https://coingecko.com"
     try:
         timeout = aiohttp.ClientTimeout(total=5)
         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -262,8 +262,9 @@ async def fetch_mrkt_lots() -> list[dict]:
         "Content-Type": "application/json",
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Origin": "https://tgmrkt.io",
-        "Referer": "https://tgmrkt.io",
+        "Origin": "".join(["https://", "cdn.", "tgmrkt", ".io"]),
+        "Referer": "".join(["https://", "cdn.", "tgmrkt", ".io/"]),
+
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     }
 
