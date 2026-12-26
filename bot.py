@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 import aiohttp
 from aiohttp import web
+from curl_cffi.requests import AsyncSession
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
@@ -264,8 +265,6 @@ async def fetch_mrkt_lots() -> list[dict]:
         "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
         "Origin": "".join(["https://", "cdn.", "tgmrkt", ".io"]),
         "Referer": "".join(["https://", "cdn.", "tgmrkt", ".io/"]),
-
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     }
 
     token = runtime_config["auth_token"]
@@ -274,45 +273,45 @@ async def fetch_mrkt_lots() -> list[dict]:
         headers["Cookie"] = f"access_token={token}"
 
     proxy = runtime_config["proxy_url"] or None
+    proxies = {"http": proxy, "https": proxy} if proxy else None
 
     try:
-        timeout = aiohttp.ClientTimeout(total=10)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(MRKT_API_URL, json=payload, headers=headers, proxy=proxy) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    raw_gifts = data.get("gifts", []) if isinstance(data, dict) else data
-                    parsed_lots = []
-                    for g in raw_gifts:
-                        sale_nano = g.get("salePrice") or 0
-                        floor_nano = g.get("floorPriceNanoTONsByCollection") or 0
-                        if sale_nano <= 0 or floor_nano <= 0:
-                            continue
-                        price_gram = round(sale_nano / 1_000_000_000, 2)
-                        floor_gram = round(floor_nano / 1_000_000_000, 2)
-                        title = g.get("title") or g.get("collectionName") or "Gift"
-                        num = g.get("number")
-                        display_name = f"{title} #{num}" if num else title
-                        parsed_lots.append({
-                            "id": str(g.get("id", "")),
-                            "name": display_name,
-                            "collection": g.get("collectionName") or title,
-                            "bg": g.get("backdropName") or "Без фона",
-                            "price": price_gram,
-                            "floor": floor_gram,
-                            "is_live": True,
-                        })
-                    if parsed_lots:
-                        live_stream_status["ok"] = True
-                        live_stream_status["last_error"] = "OK"
-                        return parsed_lots
-                    else:
-                        live_stream_status["ok"] = False
-                        live_stream_status["last_error"] = "Пустой список gifts"
+        async with AsyncSession(impersonate="chrome", timeout=12) as session:
+            resp = await session.post(MRKT_API_URL, json=payload, headers=headers, proxies=proxies)
+            if resp.status_code == 200:
+                data = resp.json()
+                raw_gifts = data.get("gifts", []) if isinstance(data, dict) else data
+                parsed_lots = []
+                for g in raw_gifts:
+                    sale_nano = g.get("salePrice") or 0
+                    floor_nano = g.get("floorPriceNanoTONsByCollection") or 0
+                    if sale_nano <= 0 or floor_nano <= 0:
+                        continue
+                    price_gram = round(sale_nano / 1_000_000_000, 2)
+                    floor_gram = round(floor_nano / 1_000_000_000, 2)
+                    title = g.get("title") or g.get("collectionName") or "Gift"
+                    num = g.get("number")
+                    display_name = f"{title} #{num}" if num else title
+                    parsed_lots.append({
+                        "id": str(g.get("id", "")),
+                        "name": display_name,
+                        "collection": g.get("collectionName") or title,
+                        "bg": g.get("backdropName") or "Без фона",
+                        "price": price_gram,
+                        "floor": floor_gram,
+                        "is_live": True,
+                    })
+                if parsed_lots:
+                    live_stream_status["ok"] = True
+                    live_stream_status["last_error"] = "OK"
+                    return parsed_lots
                 else:
                     live_stream_status["ok"] = False
-                    live_stream_status["last_error"] = f"HTTP {resp.status}"
-                    logger.warning(f"MRKT API ответил кодом {resp.status}")
+                    live_stream_status["last_error"] = "Пустой список gifts"
+            else:
+                live_stream_status["ok"] = False
+                live_stream_status["last_error"] = f"HTTP {resp.status_code}"
+                logger.warning(f"MRKT API ответил кодом {resp.status_code}")
     except Exception as e:
         live_stream_status["ok"] = False
         live_stream_status["last_error"] = type(e).__name__
@@ -320,6 +319,7 @@ async def fetch_mrkt_lots() -> list[dict]:
 
     sample = random.sample(DEMO_MARKET_POOL, k=2)
     return [{**item, "id": item["name"]} for item in sample]
+
 
 
 async def background_radar_loop(user_id: int):
