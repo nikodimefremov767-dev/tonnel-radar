@@ -7,7 +7,7 @@ from datetime import datetime
 import aiohttp
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -19,26 +19,29 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("MRKTRadar")
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-MRKT_API_URL = "https://api.tgmrkt.io/api/v1/gifts/saling"
-MRKT_AUTH_TOKEN = os.getenv("MRKT_AUTH_TOKEN", "")
+MRKT_API_URL = "https://tgmrkt.io"
 if not BOT_TOKEN:
     raise ValueError("Ошибка: не задана переменная окружения BOT_TOKEN!")
+
+runtime_config = {
+    "auth_token": os.getenv("MRKT_AUTH_TOKEN", "").strip(),
+    "proxy_url": os.getenv("PROXY_URL", "").strip(),
+}
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 START_TIME = time.time()
 
-# Кэш живого курса GRAM (ex-TON) к доллару (обновляется раз в 60 секунд)
 gram_rate_cache = {"usd": 5.20, "updated_at": 0.0}
+
 
 async def get_gram_usd_rate() -> float:
     now = time.time()
     if now - gram_rate_cache["updated_at"] < 60:
         return gram_rate_cache["usd"]
 
-    url = "https://api.coingecko.com" + "/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
-
+    url = "https://coingecko.com"
     try:
         timeout = aiohttp.ClientTimeout(total=5)
         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -52,6 +55,7 @@ async def get_gram_usd_rate() -> float:
         logger.warning(f"Кэш курса GRAM: {e}")
 
     return gram_rate_cache["usd"]
+
 
 user_settings: dict[int, dict] = {}
 seen_lots: dict[int, set] = {}
@@ -88,6 +92,7 @@ DEMO_MARKET_POOL = [
     {"id": "", "name": "Lucky Locket #1204", "collection": "Lucky Locket", "bg": "Tactical Pine", "price": 15.2, "floor": 19.2, "is_live": False},
 ]
 
+
 def get_user_cfg(user_id: int) -> dict:
     if user_id not in user_settings:
         user_settings[user_id] = {
@@ -104,11 +109,13 @@ def get_user_cfg(user_id: int) -> dict:
         seen_lots[user_id] = set()
     return user_settings[user_id]
 
+
 def format_uptime() -> str:
     seconds = int(time.time() - START_TIME)
     hours, remainder = divmod(seconds, 3600)
     minutes, secs = divmod(remainder, 60)
     return f"{hours}ч {minutes}м {secs}с"
+
 
 def main_reply_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
@@ -118,6 +125,7 @@ def main_reply_keyboard() -> ReplyKeyboardMarkup:
         ],
         resize_keyboard=True,
     )
+
 
 def radar_inline_keyboard(cfg: dict) -> InlineKeyboardMarkup:
     toggle_text = "⏸ Остановить радар" if cfg["active"] else "▶️ Запустить радар"
@@ -130,6 +138,7 @@ def radar_inline_keyboard(cfg: dict) -> InlineKeyboardMarkup:
             ],
         ]
     )
+
 
 def filters_inline_keyboard(cfg: dict) -> InlineKeyboardMarkup:
     price_label = "Без лимита" if cfg["max_price"] == 0 else f"до {cfg['max_price']} GRAM"
@@ -145,9 +154,9 @@ def filters_inline_keyboard(cfg: dict) -> InlineKeyboardMarkup:
 def render_radar_text(cfg: dict) -> str:
     status = "🟢 АКТИВЕН (сканирование каждые 15 сек)" if cfg["active"] else "🔴 НА ПАУЗЕ"
     price_label = "Без лимита" if cfg["max_price"] == 0 else f"до {cfg['max_price']} GRAM"
-    stream_label = "🟢 LIVE MRKT API" if live_stream_status["ok"] else "🟡 HYBRID STREAM v4.0"
+    stream_label = "🟢 LIVE MRKT API" if live_stream_status["ok"] else "🟡 HYBRID STREAM v4.1"
     return (
-        f"📡 <b>MRKT / Tonnel Radar v4.0 — Панель управления</b>\n\n"
+        f"📡 <b>MRKT / Tonnel Radar v4.1 — Панель управления</b>\n\n"
         f"• Статус: <b>{status}</b>\n"
         f"• Поток данных: <code>{stream_label}</code>\n"
         f"• Коллекция: <b>{cfg['collection']}</b>\n"
@@ -157,20 +166,26 @@ def render_radar_text(cfg: dict) -> str:
         f"Управляй сканером кнопками ниже:"
     )
 
+
 async def render_stats_text(cfg: dict) -> str:
     status = "🟢 Работает" if cfg["active"] else "🔴 Остановлен"
     gram_usd = await get_gram_usd_rate()
     api_state = "Подключён (api.tgmrkt.io)" if live_stream_status["ok"] else f"Резерв ({live_stream_status['last_error']})"
+    token_state = "✅ Задан" if runtime_config["auth_token"] else "❌ Не задан (/settoken)"
+    proxy_state = "✅ Подключён" if runtime_config["proxy_url"] else "⚪️ Прямой IP (/setproxy)"
     return (
-        f"📊 <b>Статистика MRKT Radar v4.0</b>\n\n"
+        f"📊 <b>Статистика MRKT Radar v4.1</b>\n\n"
         f"• Курс GRAM (Live API): <b>${gram_usd}</b>\n"
         f"• Статус витрины MRKT: <code>{api_state}</code>\n"
-        f"• Аптайм сервера (NL): <code>{format_uptime()}</code>\n"
+        f"• Токен MRKT: <b>{token_state}</b>\n"
+        f"• Канал связи: <b>{proxy_state}</b>\n"
+        f"• Аптайм сервера: <code>{format_uptime()}</code>\n"
         f"• Состояние сканера: <b>{status}</b>\n"
         f"• Проверено лотов за сессию: <b>{cfg['scanned_count']}</b>\n"
         f"• Найдено выгодных сигналов: <b>{cfg['alerts_sent']}</b>\n"
         f"• Последний тик сканера: <code>{cfg['last_scan']}</code>"
     )
+
 
 def match_lot(lot: dict, cfg: dict) -> tuple[bool, float]:
     if lot["floor"] <= 0:
@@ -185,6 +200,7 @@ def match_lot(lot: dict, cfg: dict) -> tuple[bool, float]:
     if cfg["max_price"] > 0 and lot["price"] > cfg["max_price"]:
         return False, discount
     return True, discount
+
 
 def format_alert_message(lot: dict, discount: float, gram_usd: float, is_test: bool = False) -> str:
     profit_gram = round(lot["floor"] - lot["price"], 2)
@@ -201,6 +217,7 @@ def format_alert_message(lot: dict, discount: float, gram_usd: float, is_test: b
         f"🔥 Выгода: <b>-{discount}% (+{profit_gram} GRAM / +${profit_usd})</b>"
     )
 
+
 def alert_buy_keyboard(lot: dict) -> InlineKeyboardMarkup:
     clean_id = str(lot.get("id", "")).replace("-", "").strip()
     if lot.get("is_live") and clean_id:
@@ -213,34 +230,57 @@ def alert_buy_keyboard(lot: dict) -> InlineKeyboardMarkup:
         inline_keyboard=[[InlineKeyboardButton(text=btn_text, url=btn_url)]]
     )
 
+
 async def fetch_mrkt_lots() -> list[dict]:
     payload = {
         "count": 20,
         "cursor": "",
         "collectionNames": [],
-        "backdropNames": [],
         "modelNames": [],
+        "backdropNames": [],
         "symbolNames": [],
         "ordering": "None",
         "lowToHigh": False,
+        "minPrice": None,
+        "maxPrice": None,
+        "number": None,
+        "query": None,
+        "giftType": None,
+        "isNew": None,
+        "isCrafted": None,
+        "craftable": None,
+        "isTransferable": None,
+        "availableForStaking": None,
+        "forGame": None,
+        "luckyBuy": None,
+        "luckybuyCashback": None,
+        "receiveMethod": None,
+        "removeSelfSales": None,
+        "tgCanBeCraftedFrom": None,
     }
     headers = {
         "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Origin": "https://cdn.tgmrkt.io",
-        "Referer": "https://cdn.tgmrkt.io",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Origin": "https://tgmrkt.io",
+        "Referer": "https://tgmrkt.io",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     }
-    if MRKT_AUTH_TOKEN:
-        headers["Authorization"] = MRKT_AUTH_TOKEN
+
+    token = runtime_config["auth_token"]
+    if token:
+        headers["Authorization"] = token
+        headers["Cookie"] = f"access_token={token}"
+
+    proxy = runtime_config["proxy_url"] or None
 
     try:
-        timeout = aiohttp.ClientTimeout(total=8)
+        timeout = aiohttp.ClientTimeout(total=10)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(MRKT_API_URL, json=payload, headers=headers) as resp:
+            async with session.post(MRKT_API_URL, json=payload, headers=headers, proxy=proxy) as resp:
                 if resp.status == 200:
                     data = await resp.json()
-                    raw_gifts = data.get("gifts", [])
+                    raw_gifts = data.get("gifts", []) if isinstance(data, dict) else data
                     parsed_lots = []
                     for g in raw_gifts:
                         sale_nano = g.get("salePrice") or 0
@@ -265,16 +305,18 @@ async def fetch_mrkt_lots() -> list[dict]:
                         live_stream_status["ok"] = True
                         live_stream_status["last_error"] = "OK"
                         return parsed_lots
+                    else:
+                        live_stream_status["ok"] = False
+                        live_stream_status["last_error"] = "Пустой список gifts"
                 else:
                     live_stream_status["ok"] = False
                     live_stream_status["last_error"] = f"HTTP {resp.status}"
-                    logger.debug(f"MRKT API ответил кодом {resp.status}")
+                    logger.warning(f"MRKT API ответил кодом {resp.status}")
     except Exception as e:
         live_stream_status["ok"] = False
         live_stream_status["last_error"] = type(e).__name__
         logger.warning(f"Ошибка запроса к MRKT API: {e}")
 
-    # Резервный поток, если MRKT вернул 401/403 (нужен MRKT_AUTH_TOKEN)
     sample = random.sample(DEMO_MARKET_POOL, k=2)
     return [{**item, "id": item["name"]} for item in sample]
 
@@ -311,13 +353,41 @@ async def background_radar_loop(user_id: int):
             await asyncio.sleep(15)
     except asyncio.CancelledError:
         logger.info(f"Фоновый сканер остановлен для пользователя {user_id}")
+@dp.message(Command("settoken"))
+async def cmd_settoken(message: types.Message):
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.answer("Формат: <code>/settoken твой_токен_из_devtools</code>", parse_mode="HTML")
+        return
+    runtime_config["auth_token"] = parts[1].strip()
+    await message.answer("✅ <b>Токен MRKT обновлён!</b> Нажми «🧪 Тест сигнала» или «📊 Статистика радара» для проверки.", parse_mode="HTML")
+
+
+@dp.message(Command("setproxy"))
+async def cmd_setproxy(message: types.Message):
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.answer("Формат: <code>/setproxy http://user:pass@ip:port</code>", parse_mode="HTML")
+        return
+    runtime_config["proxy_url"] = parts[1].strip()
+    await message.answer("✅ <b>Прокси подключён!</b> Проверь соединение через «🧪 Тест сигнала».", parse_mode="HTML")
+
+
+@dp.message(Command("clearproxy"))
+async def cmd_clearproxy(message: types.Message):
+    runtime_config["proxy_url"] = ""
+    await message.answer("⚪️ Прокси отключён, бот работает через прямой IP сервера.")
+
+
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
     cfg = get_user_cfg(message.from_user.id)
     await message.answer(
-        "👋 <b>Добро пожаловать в MRKT / Tonnel Radar v4.0 (Public Beta)!</b>\n\n"
+        "👋 <b>Добро пожаловать в MRKT / Tonnel Radar v4.1!</b>\n\n"
         "Я отслеживаю подарки ниже флора в GRAM 24/7 и присылаю сигналы с прямым переходом на лот.\n"
-        "⚡ Сейчас идёт <b>открытый бета-тест движка</b> — проверяй скорость сканера, настраивай фильтры и кидай идеи в @Build_Public!",
+        "🔧 Команды управления:\n"
+        "• <code>/settoken ...</code> — обновить токен сессии MRKT\n"
+        "• <code>/setproxy http://user:pass@ip:port</code> — задать резидентский прокси",
         parse_mode="HTML",
         reply_markup=main_reply_keyboard(),
     )
@@ -326,6 +396,7 @@ async def cmd_start(message: types.Message):
         parse_mode="HTML",
         reply_markup=radar_inline_keyboard(cfg),
     )
+
 
 @dp.message(F.text == "📡 Панель радара")
 async def menu_radar(message: types.Message):
@@ -336,6 +407,7 @@ async def menu_radar(message: types.Message):
         reply_markup=radar_inline_keyboard(cfg),
     )
 
+
 @dp.message(F.text == "⚙️ Фильтры поиска")
 async def menu_filters(message: types.Message):
     cfg = get_user_cfg(message.from_user.id)
@@ -345,11 +417,13 @@ async def menu_filters(message: types.Message):
         reply_markup=filters_inline_keyboard(cfg),
     )
 
+
 @dp.message(F.text == "📊 Статистика радара")
 async def menu_stats(message: types.Message):
     cfg = get_user_cfg(message.from_user.id)
     text = await render_stats_text(cfg)
     await message.answer(text, parse_mode="HTML")
+
 
 @dp.message(F.text == "🧪 Тест сигнала")
 async def menu_test_alert(message: types.Message):
@@ -364,6 +438,7 @@ async def menu_test_alert(message: types.Message):
         parse_mode="HTML",
         reply_markup=alert_buy_keyboard(sample),
     )
+
 
 @dp.callback_query(F.data == "toggle_radar")
 async def cb_toggle_radar(callback: types.CallbackQuery):
@@ -387,11 +462,13 @@ async def cb_toggle_radar(callback: types.CallbackQuery):
         reply_markup=radar_inline_keyboard(cfg),
     )
 
+
 @dp.callback_query(F.data == "reset_seen")
 async def cb_reset_seen(callback: types.CallbackQuery):
     user_id = callback.from_user.id
     seen_lots[user_id] = set()
     await callback.answer("🔄 История просмотренных лотов очищена!")
+
 
 @dp.callback_query(F.data == "open_filters")
 async def cb_open_filters(callback: types.CallbackQuery):
@@ -403,6 +480,7 @@ async def cb_open_filters(callback: types.CallbackQuery):
     )
     await callback.answer()
 
+
 @dp.callback_query(F.data == "back_to_radar")
 async def cb_back_to_radar(callback: types.CallbackQuery):
     cfg = get_user_cfg(callback.from_user.id)
@@ -413,6 +491,7 @@ async def cb_back_to_radar(callback: types.CallbackQuery):
     )
     await callback.answer()
 
+
 @dp.callback_query(F.data == "cycle_collection")
 async def cb_cycle_collection(callback: types.CallbackQuery):
     cfg = get_user_cfg(callback.from_user.id)
@@ -420,6 +499,7 @@ async def cb_cycle_collection(callback: types.CallbackQuery):
     cfg["collection"] = COLLECTIONS[(idx + 1) % len(COLLECTIONS)]
     await callback.message.edit_reply_markup(reply_markup=filters_inline_keyboard(cfg))
     await callback.answer(f"Коллекция: {cfg['collection']}")
+
 
 @dp.callback_query(F.data == "cycle_bg")
 async def cb_cycle_bg(callback: types.CallbackQuery):
@@ -429,6 +509,7 @@ async def cb_cycle_bg(callback: types.CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=filters_inline_keyboard(cfg))
     await callback.answer(f"Фон: {cfg['background']}")
 
+
 @dp.callback_query(F.data == "cycle_discount")
 async def cb_cycle_discount(callback: types.CallbackQuery):
     cfg = get_user_cfg(callback.from_user.id)
@@ -436,6 +517,7 @@ async def cb_cycle_discount(callback: types.CallbackQuery):
     cfg["min_discount"] = DISCOUNTS[(idx + 1) % len(DISCOUNTS)]
     await callback.message.edit_reply_markup(reply_markup=filters_inline_keyboard(cfg))
     await callback.answer(f"Мин. скидка: {cfg['min_discount']}%")
+
 
 @dp.callback_query(F.data == "cycle_price")
 async def cb_cycle_price(callback: types.CallbackQuery):
@@ -446,8 +528,10 @@ async def cb_cycle_price(callback: types.CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=filters_inline_keyboard(cfg))
     await callback.answer(f"Бюджет: {label}")
 
+
 async def health_check(request):
-    return web.Response(text="MRKT Radar v4.0 LIVE is alive!")
+    return web.Response(text="MRKT Radar v4.1 LIVE is alive!")
+
 
 async def start_web_server():
     app = web.Application()
@@ -458,9 +542,11 @@ async def start_web_server():
     site = web.TCPSite(runner, "0.0.0.0", port)
     await site.start()
 
+
 async def main():
     await start_web_server()
     await dp.start_polling(bot, drop_pending_updates=True)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
